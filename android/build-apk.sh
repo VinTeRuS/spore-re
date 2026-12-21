@@ -45,6 +45,9 @@ for abi in "${ABIS[@]}"; do
     if [ -n "$DXVK19" ] && [ -e "$DXVK19/$abi/lib/libdxvk_d3d9.so" ]; then
         cp "$DXVK19/$abi/lib/libdxvk_d3d9.so" "$OUT/pkg/lib/$abi/libdxvk_d3d9_19.so"
     fi
+    if [ -n "$DXVK19" ] && [ -e "$DXVK19/$abi/lib/libdxvk_d3d9_110.so" ]; then
+        cp "$DXVK19/$abi/lib/libdxvk_d3d9_110.so" "$OUT/pkg/lib/$abi/"
+    fi
     # arm64: libmain.so targets ARMv8.2 + RCpc; the ARMv8.0 build for older cores (make ... ARM_ARCH=armv8-a
     # OUT=../../build/android/arm64-v8a-v80) ships next to it, SporeActivity picks one at run time.
     # The Turnip probe program (an executable, named like a library so the installer extracts it with the rest).
