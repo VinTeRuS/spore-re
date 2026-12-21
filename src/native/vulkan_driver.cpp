@@ -297,7 +297,21 @@ void VulkanDriverCrashed() {
 
 void SelectVulkanDriver() {
     const std::string mode = Setting("vulkan_driver", "auto");
-    const bool adreno = access("/dev/kgsl-3d0", F_OK) == 0;  // Qualcomm's GPU kernel driver
+    bool adreno = access("/dev/kgsl-3d0", F_OK) == 0;  // Qualcomm's GPU kernel driver
+    if (!adreno && mode == "auto") {
+        // Some phones hide the device node from the app (an Adreno 735 ran on Qualcomm's driver and never tried Turnip,
+        // #38): Qualcomm's vendor id from the system driver counts too; the child-process test still guards Turnip.
+        std::string device;
+        uint32_t vendor = 0;
+        if (void* lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL)) {
+            if (auto gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(lib, "vkGetInstanceProcAddr"))) {
+                std::string report;
+                device = ProbeDevice(gipa, "system driver", report, nullptr, nullptr, nullptr, &vendor);
+            }
+        }
+        adreno = vendor == 0x5143;
+        if (adreno) Log("vulkan: no /dev/kgsl-3d0 access, but the system driver is Qualcomm's (%s): trying Turnip", device.c_str());
+    }
     if (mode == "system" || (mode == "auto" && !adreno)) {
         LogSystemDevice();
         return;
