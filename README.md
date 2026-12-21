@@ -17,8 +17,8 @@ files in it: you need your own copy of Spore (see below).
 
 ## Installing
 
-Android 10+, arm64 (phones from about 2019 on). Only tested on a Pixel 6 so far. Two APKs: `spore.apk` for GPUs with
-Vulkan 1.3 (most phones), `spore-vk11.apk` for older GPUs whose driver only has Vulkan 1.1 (older Mali, PowerVR).
+Android 10+, arm64 (phones from about 2019 on). Only tested on a Pixel 6 so far. One APK, `spore.apk`: on older GPUs whose
+driver only has Vulkan 1.1 (older Mali, PowerVR) it switches to DXVK 1.10 / 1.9 by itself.
 
 1. Copy the game folders `Data`, `DataEP1`, `SporebinEP1` and `bp1content` from your Spore install to
    `Internal storage/Spore` on the phone (so there is `/sdcard/Spore/SporebinEP1/SporeApp.exe`).

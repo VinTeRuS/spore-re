@@ -38,13 +38,8 @@ namespace native {
 
 namespace {
 
-// The Vulkan version the bundled DXVK needs: 1.3 for DXVK 2.x, 1.1 for the build with dxvk-native 1.9
-// (make SPORERE_VK11=1, for older GPUs).
-#ifdef SPORERE_VK11
-constexpr uint32_t kMinVulkan = VK_API_VERSION_1_1;
-#else
+// The Vulkan version DXVK 2.x needs; DXVK 1.10 / 1.9 (SporeActivity.dxvkLibrary) need only 1.1.
 constexpr uint32_t kMinVulkan = VK_API_VERSION_1_3;
-#endif
 
 // Logs the system driver's GPU, for reports from phones where Turnip is not used. DXVK needs Vulkan 1.3: an older
 // system driver (Qualcomm's for Adreno 6xx/710 on many phones) cannot run the game, so say that plainly instead of

@@ -18,8 +18,8 @@ APK нет: нужна своя копия Spore (см. ниже).
 
 ## Установка
 
-Android 10+, arm64 (телефоны примерно с 2019 года). Пока проверено только на Pixel 6. Два APK: `spore.apk` для
-видеокарт с Vulkan 1.3 (большинство телефонов), `spore-vk11.apk` для старых видеокарт с Vulkan 1.1 (старые Mali, PowerVR).
+Android 10+, arm64 (телефоны примерно с 2019 года). Пока проверено только на Pixel 6. Один APK, `spore.apk`: на старых
+видеокартах с Vulkan 1.1 (старые Mali, PowerVR) он сам переключается на DXVK 1.10 / 1.9.
 
 1. Скопировать папки игры `Data`, `DataEP1`, `SporebinEP1` и `bp1content` в `Внутренняя память/Spore` на телефоне
    (должен получиться `/sdcard/Spore/SporebinEP1/SporeApp.exe`).

@@ -20,7 +20,7 @@ KEYSTORE=${KEYSTORE:-$HOME/.android/debug.keystore}
 ABIS=("${@:-arm64-v8a}")
 
 OUT=$ROOT/build/apk
-# intermediates only: the APKs of the other variants (spore.apk, spore-vk11.apk) stay
+# intermediates only: other APKs (APK_NAME) stay
 rm -rf "$OUT/classes" "$OUT/dex" "$OUT/pkg" "$OUT/base.apk" "$OUT/aligned.apk" "$OUT/res.zip"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/pkg"
 
