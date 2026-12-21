@@ -168,6 +168,21 @@ public class SporeActivity extends SDLActivity {
         }
     }
 
+    /**
+     * The system bars hidden the Android 11+ way as well: SDL's old SYSTEM_UI_FLAG_* immersive flags left the
+     * navigation bar area black on a Redmi Note 14 (HyperOS), with the bottom of the game's picture under it (#32).
+     */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus || redirected || android.os.Build.VERSION.SDK_INT < 30) return;
+        getWindow().setDecorFitsSystemWindows(false);
+        android.view.WindowInsetsController c = getWindow().getInsetsController();
+        if (c == null) return;
+        c.hide(android.view.WindowInsets.Type.systemBars());
+        c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
     // Set when this process was started without SetupActivity (recreated from recents after the system killed it).
     private boolean redirected;
 
