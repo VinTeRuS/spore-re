@@ -28,6 +28,8 @@
 #include "win.h"
 
 namespace native {
+
+void VulkanDriverConfirm();  // vulkan_driver.cpp: the chosen Vulkan driver (and DXVK 1.x) ran the game
 std::string TakeIoStats();  // kernel32.cpp: reads since the last perf line
 extern std::atomic<uint32_t> g_game_mode;  // the active game mode (UpdateGameMode, below)
 extern int g_trace_draws;                  // trace_hm_draws (TraceDraw, below)
@@ -1147,6 +1149,9 @@ void UpdateGameMode() {
 M(IDirect3DDevice9, Present) {
     ++g_present_count;
     uint64_t frame = g_frames.fetch_add(1, std::memory_order_relaxed) + 1;  // the watchdog's frame counter (main.cpp)
+    // 300 frames on the chosen driver: it works here. Without this every later crash (even an hour into the game)
+    // counted as a Turnip startup failure and the next start went to the system driver (#41).
+    if (frame == 300) VulkanDriverConfirm();
     // ADPF: how long this frame's work took (from the end of the previous Present to now, before any pacing sleep).
     {
         static auto work_start = std::chrono::steady_clock::now();

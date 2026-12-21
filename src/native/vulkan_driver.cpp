@@ -55,11 +55,34 @@ uint32_t SystemDriverApi(std::string& device) {
     auto gipa = lib ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(lib, "vkGetInstanceProcAddr")) : nullptr;
     if (!gipa) return 0;
     std::string report;
-    uint32_t api = 0;
-    device = ProbeDevice(gipa, "system driver", report, &api);
+    uint32_t api = 0, id = 0, version = 0, vendor = 0;
+    device = ProbeDevice(gipa, "system driver", report, &api, &id, &version, &vendor);
+    // ARM's driver r38 and older draws DXVK 2.x's 3D and textures as garbage with no error (FlatOut 2 and Outlast
+    // ports: Mali-G57/G68/G715 with 09801000), while r49+ is fine. SporeActivity's auto mode reads this file at the
+    // next start and loads DXVK 1.10 (1.9.2 if that crashed) there (⚙ → Renderer overrides it).
+    const bool old_arm = vendor == 0x13b5 && !device.empty() && VK_API_VERSION_MAJOR(version) <= 38 &&
+                         id != VK_DRIVER_ID_MESA_PANVK;
+    if (old_arm && access("dxvk19_failed", F_OK) != 0) {  // DXVK 1.9.2 crashed here before: auto stays on 2.x
+        if (FILE* f = fopen("dxvk19_auto", "w")) {
+            fprintf(f, "%s driver %08x\n", device.c_str(), version);
+            fclose(f);
+        }
+    } else {
+        unlink("dxvk19_auto");
+    }
     Log("%s", report.c_str());
     return device.empty() ? 0 : api;
 }
+
+// SporeActivity loads DXVK 1.10.3 (SPORERE_DXVK110=1) or 1.9.2 (SPORERE_DXVK19=1, also Adreno 8xx) instead of 2.x
+// where the system driver has only Vulkan 1.1/1.2 or is ARM's r38-; both are Vulkan 1.1 builds.
+bool Dxvk110() { return getenv("SPORERE_DXVK110") != nullptr; }
+bool Dxvk19() { return getenv("SPORERE_DXVK19") != nullptr; }
+bool DxvkLegacy() { return Dxvk110() || Dxvk19(); }
+// A DXVK 1.x run that has not reached frame 300 yet: a 1.10 crash before that makes SporeActivity use 1.9 from then
+// on (dxvk110_failed); a 1.9 crash turns the automatic choice off for good (dxvk19_failed).
+bool g_dxvk110_pending = false;
+bool g_dxvk19_pending = false;
 
 // Logs the device extensions of the system driver: for drivers below Vulkan 1.3, which DXVK could only use through
 // the extensions that became core in 1.2/1.3 (dynamic rendering, synchronization2, timeline semaphores, ...).
@@ -103,14 +126,19 @@ void LogSystemExtensions() {
 void LogSystemDevice() {
     std::string device;
     uint32_t api = SystemDriverApi(device);
-    if (!device.empty() && api < kMinVulkan) {
+    if (DxvkLegacy()) {
+        Log("vulkan: DXVK %s (Vulkan 1.1 build)", Dxvk110() ? "1.10.3" : "1.9.2");
+        (Dxvk110() ? g_dxvk110_pending : g_dxvk19_pending) = true;
+    }
+    const uint32_t need = DxvkLegacy() ? VK_API_VERSION_1_1 : kMinVulkan;
+    if (!device.empty() && api < need) {
         LogSystemExtensions();
         const bool adreno = access("/dev/kgsl-3d0", F_OK) == 0;
         char msg[512];
         snprintf(msg, sizeof(msg),
                  "The GPU driver of this phone (%s) supports Vulkan %u.%u, and the game needs Vulkan %u.%u. %s",
                  device.c_str(), VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api),
-                 VK_API_VERSION_MAJOR(kMinVulkan), VK_API_VERSION_MINOR(kMinVulkan),
+                 VK_API_VERSION_MAJOR(need), VK_API_VERSION_MINOR(need),
                  adreno ? "The bundled Turnip driver did not work on this GPU either."
                         : "A system update may bring a newer driver.");
         StartupFailure(msg);
@@ -240,6 +268,8 @@ std::string FailedBefore() {
 void VulkanDriverAbandon() { g_turnip_pending = false; }
 
 void VulkanDriverConfirm() {
+    g_dxvk110_pending = false;
+    g_dxvk19_pending = false;
     if (!g_turnip_pending) return;
     g_turnip_pending = false;
     Log("vulkan: Turnip startup ok");
@@ -247,10 +277,19 @@ void VulkanDriverConfirm() {
 
 // From the crash handler: only open/write/close.
 void VulkanDriverCrashed() {
+    if (g_dxvk110_pending) {  // async-signal context: only open/close
+        int f = open("dxvk110_failed", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (f >= 0) close(f);
+    }
+    if (g_dxvk19_pending) {  // async-signal context: only open/close/unlink
+        unlink("dxvk19_auto");
+        int f = open("dxvk19_failed", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (f >= 0) close(f);
+    }
     if (!g_turnip_pending) return;
     int fd = open(kFailed, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return;
-    static const char reason[] = "\nthe game crashed during startup on Turnip (see proto-native.prev.log)\n";
+    static const char reason[] = "\nthe game crashed during startup on Turnip (see spore-native.prev.log)\n";
     (void)!write(fd, kBuild, strlen(kBuild));
     (void)!write(fd, reason, sizeof(reason) - 1);
     close(fd);
@@ -269,7 +308,7 @@ void SelectVulkanDriver() {
     } else if (std::string why = FailedBefore(); !why.empty()) {
         Log("vulkan: Turnip failed here before: %s", why.c_str());
         std::string device;
-        if (SystemDriverApi(device) >= kMinVulkan) {
+        if (SystemDriverApi(device) >= (DxvkLegacy() ? VK_API_VERSION_1_1 : kMinVulkan)) {
             Log("vulkan: using the system driver (vulkan_driver = turnip forces Turnip)");
             return;
         }

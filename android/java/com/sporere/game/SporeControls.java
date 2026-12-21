@@ -158,13 +158,30 @@ public class SporeControls extends View {
         sLanguage.codes = LANG_CODES;
     }
 
+    // Vulkan driver: Auto (bundled Turnip on Adreno, else the phone's), the phone's own, or the bundled Turnip.
+    // A driver file in Spore/driver/ is used in Auto and Turnip modes (SetupActivity.installCustomDriver).
+    private static final String[] DRIVER_CODES = {"auto", "system", "turnip"};
+    private final Setting sDriver = new Setting("GPU driver", "Драйвер GPU", "vulkan_driver",
+            tr(new String[] {"Auto", "Phone's", "Turnip"}, new String[] {"Авто", "Телефона", "Turnip"}),
+            indices(DRIVER_CODES.length), 0, true, false);
+    // DXVK: Auto (2.x, or 1.10 / 1.9 where the GPU needs it: SporeActivity.dxvkLibrary), or one version always.
+    private static final String[] DXVK_CODES = {"auto", "2", "110", "19"};
+    private final Setting sDxvk = new Setting("Renderer", "Рендер", "dxvk_version",
+            tr(new String[] {"Auto", "DXVK 2", "DXVK 1.10", "DXVK 1.9"}, new String[] {"Авто", "DXVK 2", "DXVK 1.10", "DXVK 1.9"}),
+            indices(DXVK_CODES.length), 0, true, false);
+
+    {
+        sDriver.codes = DRIVER_CODES;
+        sDxvk.codes = DXVK_CODES;
+    }
+
     private final Setting sVibrate = new Setting("Vibration", "Вибрация", "ui_vibrate", OFF_ON, new int[] {0, 1}, 1,
             false, false);
     // two columns in the panel: graphics, controls
-    private final Setting[] graphics = {sQuality, sResolution, sSharpen, sFps, sGpuSync, sScreen, sShowFps};
-    private final Setting[] controlsSettings = {sLanguage, sMode, sSpeed, sScale, sAlpha, sVibrate};
-    private final Setting[] settings = {sQuality, sResolution, sSharpen, sFps, sGpuSync, sScreen, sShowFps, sLanguage, sMode,
-            sSpeed, sScale, sAlpha, sVibrate};
+    private final Setting[] graphics = {sQuality, sResolution, sSharpen, sFps, sGpuSync, sScreen, sDriver, sDxvk};
+    private final Setting[] controlsSettings = {sLanguage, sMode, sSpeed, sScale, sAlpha, sVibrate, sShowFps};
+    private final Setting[] settings = {sQuality, sResolution, sSharpen, sFps, sGpuSync, sScreen, sDriver, sDxvk, sShowFps,
+            sLanguage, sMode, sSpeed, sScale, sAlpha, sVibrate};
     private final RectF[] settingRects = new RectF[settings.length];
     private boolean engineChanged;
 
@@ -442,7 +459,7 @@ public class SporeControls extends View {
     // ---- overlay ----
     private boolean panelOpen;
     private final RectF panel = new RectF(), panelClose = new RectF(), panelSupport = new RectF(), panelGitHub = new RectF(),
-            panelCloseBig = new RectF();
+            panelCloseBig = new RectF(), panelLogs = new RectF();  // panelLogs: "Send logs" in the header
     private final Runnable fpsTick = new Runnable() {
         @Override
         public void run() {
@@ -988,6 +1005,10 @@ public class SporeControls extends View {
             closePanel();
             return;
         }
+        if (panelLogs.contains(x, y)) {
+            LogSender.send(getContext());
+            return;
+        }
         if (panelSupport.contains(x, y)) {
             SetupActivity.openSupport(getContext());
             return;
@@ -1389,6 +1410,15 @@ public class SporeControls extends View {
         text.setColor(Color.WHITE);
         text.setTextSize(18 * d);
         c.drawText("×", panelClose.centerX(), panelClose.centerY() + 6 * d, text);
+        String logs = ru() ? "Отправить логи" : "Send logs";
+        text.setTextSize(13 * d);
+        text.setTextAlign(Paint.Align.RIGHT);
+        text.setColor(TEAL);
+        float lx = panelClose.left - 14 * d;
+        c.drawText(logs, lx, panelClose.centerY() + 5 * d, text);
+        panelLogs.set(lx - text.measureText(logs) - 8 * d, panelClose.top, lx + 8 * d, panelClose.bottom);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setColor(Color.WHITE);
         float colW = (w - pad * 3) / 2;
         String[] titles = {ru() ? "ГРАФИКА" : "GRAPHICS", ru() ? "УПРАВЛЕНИЕ" : "CONTROLS"};
         Setting[][] cols = {graphics, controlsSettings};

@@ -1,6 +1,7 @@
 package com.sporere.game;
 
 import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -26,15 +27,76 @@ import org.libsdl.app.SDLSurface;
 public class SporeActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
-        return new String[] {"SDL2", adreno8xx() ? "dxvk_d3d9_19" : "dxvk_d3d9", modernCpu() ? "main" : "main_v80"};
+        return new String[] {"SDL2", dxvkLibrary(), modernCpu() ? "main" : "main_v80"};
     }
 
     /**
-     * Adreno 8xx drew the frame as horizontal stripes with DXVK 2.x, DXVK 1.9.2 renders it right (#15, #26, #27), so
-     * there the APK's libdxvk_d3d9_19.so (DXVK 1.9.2, soname libdxvk_d3d9.so) is loaded and libmain links to it.
+     * DXVK 2.x needs Vulkan 1.3. Where the system driver has less (older Mali, PowerVR, Adreno without Turnip) the
+     * APK's libdxvk_d3d9_110.so (DXVK 1.10.3) or libdxvk_d3d9_19.so (DXVK 1.9.2) is loaded instead; both are Vulkan
+     * 1.1 builds with the soname libdxvk_d3d9.so, so libmain links to whichever is loaded. 1.10 comes first, 1.9 after
+     * a 1.10 run that crashed before frame 300 (dxvk110_failed, vulkan_driver.cpp). Adreno 8xx always gets 1.9.2
+     * (DXVK 2.x drew stripes there: #15, #26, #27). ⚙ → Renderer (dxvk_version) overrides the choice.
      */
+    private String dxvkLibrary() {
+        File libs = new File(getApplicationInfo().nativeLibraryDir);
+        boolean has110 = new File(libs, "libdxvk_d3d9_110.so").exists();
+        boolean has19 = new File(libs, "libdxvk_d3d9_19.so").exists();
+        if (!has110 && !has19) return "dxvk_d3d9";
+        String forced = iniValue("dxvk_version");
+        if (forced.equals("2")) return "dxvk_d3d9";
+        boolean f110 = forced.equals("110") || forced.equals("1.10");
+        boolean f19 = forced.equals("19") || forced.equals("1.9") || (forced.isEmpty() || forced.equals("auto")) && adreno8xx();
+        File ext = getExternalFilesDir(null);
+        boolean custom = Os.getenv("SPORERE_CUSTOM_DRIVER") != null;
+        // vulkan_driver.cpp leaves dxvk19_auto where ARM's driver is r38 or older (DXVK 2.x draws garbage there)
+        boolean oldArm = ext != null && new File(ext, "dxvk19_auto").exists();
+        if (!f110 && !f19 && !(oldArm && !custom)) {
+            // Adreno: Turnip brings Vulkan 1.3, unless it failed here or the phone's driver is chosen
+            boolean turnipFailed = ext != null && new File(ext, "turnip_failed").exists();
+            boolean systemDriver = iniValue("vulkan_driver").equals("system");
+            if ((new File("/dev/kgsl-3d0").exists() && !turnipFailed && !systemDriver) || custom) return "dxvk_d3d9";
+            android.content.pm.PackageManager pm = getPackageManager();
+            // 0x403000 = Vulkan 1.3; a phone without the feature at all has no Vulkan the game could use anyway
+            if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x401000)
+                    || pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x403000)) {
+                return "dxvk_d3d9";
+            }
+        }
+        // Vulkan 1.1-only drivers (Mali r2x, e.g. Kirin 820E): DXVK 1.10 crashed in vkCreateGraphicsPipelines, so 1.9 first
+        boolean vk11only = !getPackageManager().hasSystemFeature(
+                android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x402000);
+        boolean failed110 = (ext != null && new File(ext, "dxvk110_failed").exists()) || (vk11only && !f110);
+        boolean use110 = has110 && !f19 && (f110 || !failed110 || !has19);
+        if (!use110 && !has19) return "dxvk_d3d9";
+        try {
+            Os.setenv(use110 ? "SPORERE_DXVK110" : "SPORERE_DXVK19", "1", true);
+        } catch (ErrnoException e) {
+            return "dxvk_d3d9";
+        }
+        return use110 ? "dxvk_d3d9_110" : "dxvk_d3d9_19";
+    }
+
+    /** A value from sporere.ini (the game folder's wins over the app's, as in the game), "" when unset. */
+    private String iniValue(String key) {
+        String v = "";
+        String game = Os.getenv("SPORERE_GAME");
+        File[] files = {new File(getExternalFilesDir(null), "sporere.ini"),
+                new File(game != null ? game : getExternalFilesDir(null) + "/game", "sporere.ini")};
+        for (File f : files) {
+            try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+                for (String line; (line = r.readLine()) != null;) {
+                    String[] kv = line.split("=", 2);
+                    if (kv.length == 2 && kv[0].trim().equalsIgnoreCase(key)) v = kv[1].trim().toLowerCase(java.util.Locale.ROOT);
+                }
+            } catch (IOException e) {
+                // no ini: defaults
+            }
+        }
+        return v;
+    }
+
+    /** Adreno 8xx (KGSL gpu_model "Adreno8..."): DXVK 2.x drew horizontal stripes there. */
     private boolean adreno8xx() {
-        if (!new File(getApplicationInfo().nativeLibraryDir, "libdxvk_d3d9_19.so").exists()) return false;
         try (BufferedReader r = new BufferedReader(new FileReader("/sys/class/kgsl/kgsl-3d0/gpu_model"))) {
             String model = r.readLine();
             return model != null && model.startsWith("Adreno8");
@@ -75,7 +137,7 @@ public class SporeActivity extends SDLActivity {
      */
     @Override
     protected void onDestroy() {
-        if (isFinishing()) android.os.Process.killProcess(android.os.Process.myPid());
+        if (isFinishing() && !redirected) android.os.Process.killProcess(android.os.Process.myPid());
         super.onDestroy();
     }
 
@@ -106,8 +168,27 @@ public class SporeActivity extends SDLActivity {
         }
     }
 
+    // Set when this process was started without SetupActivity (recreated from recents after the system killed it).
+    private boolean redirected;
+
+    /** Skips loading the native libraries when redirecting: SDL then takes its "broken libraries" path and runs no native code. */
+    @Override
+    public void loadLibraries() {
+        if (redirected) throw new UnsatisfiedLinkError("redirected to setup");
+        super.loadLibraries();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // The game folder and driver env come from SetupActivity; a process that lacks them goes through it first
+        // (without them the game looked in the empty files/game: "Cannot read .../SporeApp.exe", #41).
+        redirected = Os.getenv("SPORERE_SETUP") == null;
+        if (redirected) {
+            super.onCreate(savedInstanceState);  // required by Activity; loadLibraries is skipped above
+            startActivity(new Intent(this, SetupActivity.class));
+            finish();
+            return;
+        }
         // The native side loads the bundled Vulkan driver (Turnip, on Adreno) from the extracted libraries.
         try {
             Os.setenv("SPORERE_NATIVE_LIB_DIR", getApplicationInfo().nativeLibraryDir, true);

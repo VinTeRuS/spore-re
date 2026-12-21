@@ -39,8 +39,9 @@ cp "$OUT/dex/classes.dex" "$OUT/pkg/"
 for abi in "${ABIS[@]}"; do
     mkdir -p "$OUT/pkg/lib/$abi"
     cp "$ANDROID_BUILD/$abi/libmain.so" "$DEPS_ROOT/$abi"/lib/lib{SDL2,dxvk_d3d9}.so "$OUT/pkg/lib/$abi/"
-    # DXVK 1.9.2 from build-vk11.sh for Adreno 8xx (SporeActivity.adreno8xx); DXVK19= leaves it out
-    DXVK19=${DXVK19-$HOME/spore-re-data/android-deps-vk11}
+    # DXVK 1.9.2 and 1.10.3 (Vulkan 1.1 builds, soname libdxvk_d3d9.so) for Adreno 8xx, Vulkan 1.1/1.2 GPUs and ARM r38-;
+    # SporeActivity.dxvkLibrary picks one at run time. DXVK19= leaves them out
+    DXVK19=${DXVK19-$HOME/port-deps/dxvk19-vk11}
     if [ -n "$DXVK19" ] && [ -e "$DXVK19/$abi/lib/libdxvk_d3d9.so" ]; then
         cp "$DXVK19/$abi/lib/libdxvk_d3d9.so" "$OUT/pkg/lib/$abi/libdxvk_d3d9_19.so"
     fi

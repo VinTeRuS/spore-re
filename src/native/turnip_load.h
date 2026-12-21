@@ -16,7 +16,8 @@ namespace native {
 // Creates a throwaway instance to see which GPU the driver drives; returns the device name ("" if none) and puts a
 // line for the log in `report`. `driver_id` gets VkPhysicalDeviceDriverProperties::driverID (0 if unknown).
 inline std::string ProbeDevice(PFN_vkGetInstanceProcAddr gipa, const char* driver, std::string& report,
-                        uint32_t* api_version = nullptr, uint32_t* driver_id = nullptr) {
+                        uint32_t* api_version = nullptr, uint32_t* driver_id = nullptr,
+                        uint32_t* driver_version = nullptr, uint32_t* vendor = nullptr) {
     char line[384];
     auto create = reinterpret_cast<PFN_vkCreateInstance>(gipa(nullptr, "vkCreateInstance"));
     if (!create) {
@@ -50,6 +51,8 @@ inline std::string ProbeDevice(PFN_vkGetInstanceProcAddr gipa, const char* drive
         props(device, &p);
         name = p.deviceName;
         if (api_version) *api_version = p.apiVersion;
+        if (driver_version) *driver_version = p.driverVersion;
+        if (vendor) *vendor = p.vendorID;
         // which driver it is (Turnip names an Adreno 840 just "Adreno (TM) 840", without "Turnip")
         VkPhysicalDeviceDriverProperties dp{};
         dp.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;

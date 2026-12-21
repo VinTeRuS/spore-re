@@ -147,7 +147,42 @@ public class SetupActivity extends Activity {
             showHelp(app, shared, found.getAbsolutePath() + " is missing: " + String.join(", ", lack));
             return;
         }
-        launch(found == app ? null : found);
+        File gameDir = found == app ? null : found;
+        if (crashedLastTime()) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle(LogSender.tr("The game crashed last time", "Игра в прошлый раз вылетела"))
+                    .setMessage(LogSender.tr("Send the logs to the developer? They help to fix the crash.",
+                            "Отправить логи разработчику? По ним можно найти причину."))
+                    .setPositiveButton(LogSender.tr("Send logs", "Отправить логи"), (d, w) -> {
+                        copyLogs(gameDir);
+                        LogSender.send(this);
+                    })
+                    .setNegativeButton(LogSender.tr("Play", "Играть"), (d, w) -> launch(gameDir))
+                    .setCancelable(false)
+                    .show();
+            return;
+        }
+        launch(gameDir);
+    }
+
+    /** True once after the game's process died of a crash (Android 11+ keeps the exit reasons). */
+    private boolean crashedLastTime() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return false;
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            java.util.List<android.app.ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(null, 0, 1);
+            if (exits.isEmpty()) return false;
+            android.app.ApplicationExitInfo last = exits.get(0);
+            int r = last.getReason();
+            if (r != android.app.ApplicationExitInfo.REASON_CRASH && r != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
+                    && r != android.app.ApplicationExitInfo.REASON_ANR) return false;
+            android.content.SharedPreferences p = getSharedPreferences("controls", MODE_PRIVATE);
+            if (p.getLong("crash_seen", 0) >= last.getTimestamp()) return false;  // asked about this one already
+            p.edit().putLong("crash_seen", last.getTimestamp()).apply();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void launch(File gameDir) {
@@ -164,6 +199,10 @@ public class SetupActivity extends Activity {
             else Os.setenv("SPORERE_CUSTOM_DRIVER", driver.getAbsolutePath(), true);
         } catch (ErrnoException ignored) {
             // the bundled drivers are used
+        }
+        try {
+            Os.setenv("SPORERE_SETUP", "1", true);  // tells SporeActivity that the env above was set in this process
+        } catch (ErrnoException ignored) {
         }
         startActivity(new Intent(this, SporeActivity.class));
         finish();
